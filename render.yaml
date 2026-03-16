@@ -1,0 +1,55 @@
+services:
+  - type: pserv
+    name: checkinmap-mysql
+    runtime: docker
+    plan: standard
+    dockerfilePath: ./docker/mysql/Dockerfile
+    envVars:
+      - key: MYSQL_ROOT_PASSWORD
+        generateValue: true
+      - key: MYSQL_DATABASE
+        value: checkinmap
+      - key: MYSQL_USER
+        value: checkinmap
+      - key: MYSQL_PASSWORD
+        generateValue: true
+    disk:
+      name: mysql-data
+      mountPath: /var/lib/mysql
+      sizeGB: 10
+
+  - type: web
+    name: checkinmap-backend
+    runtime: docker
+    plan: standard
+    dockerfilePath: ./backend/Dockerfile
+    envVars:
+      - key: SPRING_DATASOURCE_URL
+        fromService:
+          name: checkinmap-mysql
+          type: pserv
+          property: host
+        template: "jdbc:mysql://{{.Host}}:3306/checkinmap?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true"
+      - key: SPRING_DATASOURCE_USERNAME
+        value: checkinmap
+      - key: SPRING_DATASOURCE_PASSWORD
+        fromService:
+          name: checkinmap-mysql
+          type: pserv
+          envVarKey: MYSQL_PASSWORD
+      - key: SERVER_PORT
+        value: 8081
+    healthCheckPath: /api/attractions
+
+  - type: web
+    name: checkinmap-frontend
+    runtime: docker
+    plan: standard
+    dockerfilePath: ./frontend/Dockerfile
+    envVars:
+      - key: BACKEND_URL
+        fromService:
+          name: checkinmap-backend
+          type: web
+          property: host
+        template: "https://{{.Host}}"

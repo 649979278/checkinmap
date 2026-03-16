@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.checkinmap.mapper.CheckinMapper">
+    <resultMap id="BaseResultMap" type="com.checkinmap.entity.Checkin">
+        <id column="id" property="id"/>
+        <result column="user_id" property="userId"/>
+        <result column="attraction_id" property="attractionId"/>
+        <result column="checked_at" property="checkedAt"/>
+    </resultMap>
+
+    <select id="findAll" resultMap="BaseResultMap">
+        SELECT * FROM checkins
+    </select>
+
+    <select id="findByAttractionId" resultMap="BaseResultMap">
+        SELECT * FROM checkins WHERE attraction_id = #{attractionId}
+    </select>
+
+    <insert id="insert" parameterType="com.checkinmap.entity.Checkin" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO checkins (user_id, attraction_id, checked_at)
+        VALUES (#{userId}, #{attractionId}, #{checkedAt})
+    </insert>
+
+    <delete id="deleteByAttractionId">
+        DELETE FROM checkins WHERE attraction_id = #{attractionId}
+    </delete>
+
+    <select id="getDistrictStatistics" resultType="com.checkinmap.entity.DistrictStatistics">
+        SELECT 
+            a.district as district,
+            COUNT(a.id) as totalAttractions,
+            COUNT(c.id) as checkedCount,
+            ROUND(COUNT(c.id) * 100.0 / COUNT(a.id), 1) as progress
+        FROM attractions a
+        LEFT JOIN checkins c ON a.id = c.attraction_id
+        GROUP BY a.district
+        ORDER BY a.district
+    </select>
+
+    <select id="findCheckedAttractionIds" resultType="long">
+        SELECT attraction_id FROM checkins
+    </select>
+</mapper>

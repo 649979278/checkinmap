@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.checkinmap.mapper.AttractionMapper">
+    <resultMap id="BaseResultMap" type="com.checkinmap.entity.Attraction">
+        <id column="id" property="id"/>
+        <result column="name" property="name"/>
+        <result column="category" property="category"/>
+        <result column="district" property="district"/>
+        <result column="latitude" property="latitude"/>
+        <result column="longitude" property="longitude"/>
+        <result column="description" property="description"/>
+        <result column="address" property="address"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+    </resultMap>
+
+    <select id="findAll" resultMap="BaseResultMap">
+        SELECT * FROM attractions ORDER BY district, category, name
+    </select>
+
+    <select id="findById" resultMap="BaseResultMap">
+        SELECT * FROM attractions WHERE id = #{id}
+    </select>
+
+    <select id="findByDistrict" resultMap="BaseResultMap">
+        SELECT * FROM attractions WHERE district = #{district} ORDER BY category, name
+    </select>
+
+    <select id="findAllDistricts" resultType="string">
+        SELECT DISTINCT district FROM attractions ORDER BY district
+    </select>
+</mapper>

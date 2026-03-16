@@ -1,7 +1,7 @@
 export interface Attraction {
   id: number;
   name: string;
-  category: 'park' | 'monument' | 'museum';
+  category: 'park' | 'monument' | 'museum' | 'entertainment';
   district: string;
   latitude: number;
   longitude: number;

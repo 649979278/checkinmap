@@ -1,58 +1,6 @@
-# Compiled class file
-*.class
-
-# Log file
-*.log
-
-# BlueJ files
-*.ctxt
-
-# Mobile Tools for Java (J2ME)
-.mtj.tmp/
-
-# Package Files #
-*.jar
-*.war
-*.nar
-*.ear
-*.zip
-*.tar.gz
-*.rar
-
-# virtual machine crash logs
-hs_err_pid*
-replay_pid*
-
-# Maven
-target/
-pom.xml.tag
-pom.xml.releaseBackup
-pom.xml.versionsBackup
-pom.xml.next
-release.properties
-dependency-reduced-pom.xml
-buildNumber.properties
-.mvn/timing.properties
-.mvn/wrapper/maven-wrapper.jar
-
-# IDE - IntelliJ IDEA
-.idea/
-*.iws
-*.iml
-*.ipr
-
-# IDE - Eclipse
-.apt_generated
-.classpath
-.factorypath
-.project
-.settings
-.springBeans
-.sts4-cache
-
-# IDE - VS Code
-.vscode/
-
+# ============================================
+# 依赖目录
+# ============================================
 # Node.js
 node_modules/
 npm-debug.log*
@@ -61,76 +9,120 @@ yarn-error.log*
 package-lock.json
 yarn.lock
 
-# Frontend build
-dist/
-dist-ssr/
+# Maven/Gradle
+/target/
+!.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+*.jar
+*.war
+*.ear
+
+# ============================================
+# 构建输出
+# ============================================
+# 前端构建产物
+/dist/
+/dist-ssr/
 *.local
 
-# OS generated files
-.DS_Store
-.DS_Store?
-._*
-.Spotlight-V100
-.Trashes
-ehthumbs.db
-Thumbs.db
-
-# Application properties with sensitive data
-application-local.yml
-application-dev.yml
-application-prod.yml
-*.properties.local
-
-# Database
-*.db
-*.sqlite
-*.sqlite3
-
-# Test reports
-test-output/
-surefire-reports/
-
-# Coverage reports
-coverage/
-.nyc_output/
-
-# Temporary files
-*.tmp
-*.temp
+# IDE 配置文件
+.idea/
+*.iws
+*.iml
+*.ipr
+.vscode/
 *.swp
+*.swo
 *~
 
-# Logs
+# ============================================
+# 日志文件
+# ============================================
 logs/
-log/
+*.log
 
-# Environment variables
+# ============================================
+# 环境变量文件（包含敏感信息）
+# ============================================
 .env
 .env.local
 .env.*.local
+.env.development
+.env.test
+.env.production
 
-# Backup files
+# ============================================
+# 数据库文件
+# ============================================
+*.db
+*.sqlite
+*.sqlite3
+mysql_data/
+
+# ============================================
+# Docker 相关
+# ============================================
+.docker/
+.dockerignore
+
+# ============================================
+# 操作系统文件
+# ============================================
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Linux
+*~
+.nfs*
+
+# ============================================
+# 测试覆盖率报告
+# ============================================
+coverage/
+.nyc_output/
+
+# ============================================
+# 临时文件
+# ============================================
+tmp/
+temp/
+*.tmp
+*.temp
+*.cache
+
+# ============================================
+# 备份文件
+# ============================================
 *.bak
 *.backup
+*.old
 
-# Generated files
-generated/
-gen/
+# ============================================
+# 压缩包（如果有）
+# ============================================
+*.zip
+*.tar.gz
+*.rar
 
-# Cache
-.cache/
-.parcel-cache/
-.eslintcache
-.stylelintcache
+# ============================================
+# 其他
+# ============================================
+# 本地配置文件
+application-local.yml
+application-dev.yml
+application-prod.yml
 
-# Optional npm cache directory
-.npm
+# 上传的文件（如果有文件上传功能）
+uploads/
+files/
 
-# Optional REPL history
-.node_repl_history
-
-# Output of 'npm pack'
-*.tgz
-
-# Yarn Integrity file
-.yarn-integrity
+# 生成的文档
+docs/generated/

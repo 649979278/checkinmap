@@ -1,13 +1,20 @@
 <script setup lang="ts">
 import { ref, onMounted, computed, watch } from 'vue';
 import { attractionApi, checkinApi } from './services/api';
-import type { Attraction, DistrictStatistics } from './types';
+import type { Attraction, DistrictStatistics, Checkin } from './types';
 
 const attractions = ref<Attraction[]>([]);
 const statistics = ref<DistrictStatistics[]>([]);
 const selectedDistrict = ref<string>('');
 const loading = ref(false);
 const mapReady = ref(false);
+
+// 分页相关
+const currentPage = ref(1);
+const pageSize = 10;
+
+// Tab 切换: 'all' - 全部景点, 'checked' - 已打卡
+const activeTab = ref<'all' | 'checked'>('all');
 
 // 北京市中心点
 const beijingCenter = { lng: 116.407428, lat: 39.90423 };
@@ -27,18 +34,54 @@ let markers: any[] = [];
 
 const districtList = ['东城区', '西城区', '朝阳区', '海淀区', '丰台区', '石景山区'];
 
+// 根据选中区域和Tab过滤景点
 const filteredAttractions = computed(() => {
-  if (!selectedDistrict.value) {
-    return attractions.value;
+  let result = attractions.value;
+  
+  // 按区域过滤
+  if (selectedDistrict.value) {
+    result = result.filter(a => a.district === selectedDistrict.value);
   }
-  return attractions.value.filter(a => a.district === selectedDistrict.value);
+  
+  // 按Tab过滤
+  if (activeTab.value === 'checked') {
+    result = result.filter(a => a.checked);
+  }
+  
+  return result;
 });
+
+// 分页后的景点列表
+const paginatedAttractions = computed(() => {
+  const start = (currentPage.value - 1) * pageSize;
+  const end = start + pageSize;
+  return filteredAttractions.value.slice(start, end);
+});
+
+// 总页数
+const totalPages = computed(() => {
+  return Math.ceil(filteredAttractions.value.length / pageSize);
+});
+
+// 切换页码
+const goToPage = (page: number) => {
+  if (page >= 1 && page <= totalPages.value) {
+    currentPage.value = page;
+  }
+};
+
+// 切换Tab时重置页码
+const switchTab = (tab: 'all' | 'checked') => {
+  activeTab.value = tab;
+  currentPage.value = 1;
+};
 
 const getCategoryIcon = (category: string): string => {
   const icons: Record<string, string> = {
     park: '🌳',
     monument: '🏛️',
-    museum: '🎨'
+    museum: '🎨',
+    entertainment: '🎢'
   };
   return icons[category] || '📍';
 };
@@ -47,7 +90,8 @@ const getCategoryLabel = (category: string): string => {
   const labels: Record<string, string> = {
     park: '公园',
     monument: '名胜景点',
-    museum: '博物馆'
+    museum: '博物馆',
+    entertainment: '亲子乐园'
   };
   return labels[category] || category;
 };
@@ -258,12 +302,14 @@ const handleCheckin = async (attraction: Attraction) => {
 // 选择城区
 const selectDistrict = (district: string) => {
   selectedDistrict.value = district;
+  currentPage.value = 1; // 切换区域时重置页码
   flyToDistrict(district);
 };
 
 // 显示全部（北京市）
 const showAll = () => {
   selectedDistrict.value = '';
+  currentPage.value = 1;
   flyToDistrict('');
 };
 
@@ -289,6 +335,11 @@ const totalProgress = computed(() => {
   return total > 0 ? Math.round((checked / total) * 100) : 0;
 });
 
+// 已打卡数量
+const checkedCount = computed(() => {
+  return attractions.value.filter(a => a.checked).length;
+});
+
 onMounted(async () => {
   await loadData();
   await initMap();
@@ -298,22 +349,29 @@ onMounted(async () => {
 watch(selectedDistrict, () => {
   updateMarkers();
 });
+
+watch(activeTab, () => {
+  updateMarkers();
+});
 </script>
 
 <template>
   <div class="app-container">
-    <div class="map-section">
-      <div id="map-container" class="map-container"></div>
-    </div>
-    
-    <div class="sidebar">
+    <!-- 左侧：探索进度 -->
+    <div class="left-sidebar">
       <div class="sidebar-header">
         <h1>北京城六区景点打卡</h1>
         <p>探索北京 · 记录足迹</p>
         <div class="total-progress">
-          <span>总进度: {{ totalProgress }}%</span>
+          <div class="progress-info">
+            <span>总进度</span>
+            <span class="progress-percent">{{ totalProgress }}%</span>
+          </div>
           <div class="total-progress-bar">
             <div class="total-progress-fill" :style="{ width: totalProgress + '%' }"></div>
+          </div>
+          <div class="progress-stats">
+            <span>{{ checkedCount }} / {{ attractions.length }} 景点</span>
           </div>
         </div>
       </div>
@@ -354,12 +412,50 @@ watch(selectedDistrict, () => {
           <span class="progress-text">{{ getDistrictStat(district).progress }}%</span>
         </div>
       </div>
+    </div>
+    
+    <!-- 中间：地图 -->
+    <div class="map-section">
+      <div id="map-container" class="map-container"></div>
+    </div>
+    
+    <!-- 右侧：景点列表（分页） -->
+    <div class="right-sidebar">
+      <div class="list-header">
+        <div class="tabs">
+          <button 
+            class="tab-btn"
+            :class="{ active: activeTab === 'all' }"
+            @click="switchTab('all')"
+          >
+            全部景点
+            <span class="tab-count">{{ selectedDistrict ? filteredAttractions.length : attractions.length }}</span>
+          </button>
+          <button 
+            class="tab-btn"
+            :class="{ active: activeTab === 'checked' }"
+            @click="switchTab('checked')"
+          >
+            已打卡
+            <span class="tab-count">{{ checkedCount }}</span>
+          </button>
+        </div>
+        <div class="district-filter" v-if="selectedDistrict">
+          <span class="filter-tag">
+            {{ selectedDistrict }}
+            <button class="clear-filter" @click="showAll">×</button>
+          </span>
+        </div>
+      </div>
       
       <div class="attraction-list">
-        <h2>{{ selectedDistrict ? selectedDistrict + '景点' : '全部景点' }}</h2>
         <div v-if="loading" class="loading">加载中...</div>
+        <div v-else-if="paginatedAttractions.length === 0" class="empty-state">
+          <span class="empty-icon">📍</span>
+          <p>暂无景点数据</p>
+        </div>
         <div 
-          v-for="attraction in filteredAttractions" 
+          v-for="attraction in paginatedAttractions" 
           :key="attraction.id"
           class="attraction-item"
           :class="{ checked: attraction.checked }"
@@ -367,7 +463,11 @@ watch(selectedDistrict, () => {
           <div class="attraction-icon">{{ attraction.checked ? '🐕' : getCategoryIcon(attraction.category) }}</div>
           <div class="attraction-info">
             <h3>{{ attraction.name }}</h3>
-            <p>{{ getCategoryLabel(attraction.category) }} · {{ attraction.district }}</p>
+            <p class="attraction-meta">
+              <span class="category-tag">{{ getCategoryLabel(attraction.category) }}</span>
+              <span class="district-tag">{{ attraction.district }}</span>
+            </p>
+            <p class="attraction-address">{{ attraction.address }}</p>
           </div>
           <button 
             class="checkin-btn"
@@ -377,6 +477,40 @@ watch(selectedDistrict, () => {
             {{ attraction.checked ? '已打卡' : '打卡' }}
           </button>
         </div>
+      </div>
+      
+      <!-- 分页控件 -->
+      <div class="pagination" v-if="totalPages > 1">
+        <button 
+          class="page-btn" 
+          :disabled="currentPage === 1"
+          @click="goToPage(currentPage - 1)"
+        >
+          上一页
+        </button>
+        <div class="page-numbers">
+          <button 
+            v-for="page in totalPages" 
+            :key="page"
+            class="page-number"
+            :class="{ active: currentPage === page }"
+            @click="goToPage(page)"
+          >
+            {{ page }}
+          </button>
+        </div>
+        <button 
+          class="page-btn" 
+          :disabled="currentPage === totalPages"
+          @click="goToPage(currentPage + 1)"
+        >
+          下一页
+        </button>
+      </div>
+      
+      <div class="list-footer">
+        <span>共 {{ filteredAttractions.length }} 个景点</span>
+        <span v-if="totalPages > 1">第 {{ currentPage }} / {{ totalPages }} 页</span>
       </div>
     </div>
   </div>
@@ -389,23 +523,15 @@ watch(selectedDistrict, () => {
   background: #f5f7fa;
 }
 
-.map-section {
-  flex: 1;
-  position: relative;
-}
-
-.map-container {
-  width: 100%;
-  height: 100%;
-}
-
-.sidebar {
-  width: 380px;
+/* 左侧边栏 - 探索进度 */
+.left-sidebar {
+  width: 320px;
   background: white;
   display: flex;
   flex-direction: column;
-  box-shadow: -2px 0 10px rgba(0, 0, 0, 0.1);
+  box-shadow: 2px 0 10px rgba(0, 0, 0, 0.1);
   overflow: hidden;
+  z-index: 10;
 }
 
 .sidebar-header {
@@ -415,7 +541,7 @@ watch(selectedDistrict, () => {
 }
 
 .sidebar-header h1 {
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 600;
   margin-bottom: 4px;
 }
@@ -423,36 +549,55 @@ watch(selectedDistrict, () => {
 .sidebar-header p {
   font-size: 12px;
   opacity: 0.9;
-  margin-bottom: 12px;
+  margin-bottom: 16px;
 }
 
 .total-progress {
   margin-top: 8px;
 }
 
-.total-progress span {
+.progress-info {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.progress-info span {
   font-size: 13px;
   font-weight: 500;
 }
 
+.progress-percent {
+  font-size: 20px !important;
+  font-weight: 700 !important;
+}
+
 .total-progress-bar {
-  height: 8px;
+  height: 10px;
   background: rgba(255, 255, 255, 0.3);
-  border-radius: 4px;
-  margin-top: 6px;
+  border-radius: 5px;
   overflow: hidden;
 }
 
 .total-progress-fill {
   height: 100%;
-  background: #4CAF50;
-  border-radius: 4px;
+  background: linear-gradient(90deg, #4CAF50, #8BC34A);
+  border-radius: 5px;
   transition: width 0.5s ease;
 }
 
+.progress-stats {
+  margin-top: 8px;
+  font-size: 12px;
+  opacity: 0.9;
+  text-align: right;
+}
+
 .district-list {
+  flex: 1;
   padding: 16px 20px;
-  border-bottom: 1px solid #eee;
+  overflow-y: auto;
 }
 
 .district-header {
@@ -462,8 +607,7 @@ watch(selectedDistrict, () => {
   margin-bottom: 12px;
 }
 
-.district-list h2,
-.attraction-list h2 {
+.district-list h2 {
   font-size: 14px;
   color: #999;
   text-transform: uppercase;
@@ -548,6 +692,110 @@ watch(selectedDistrict, () => {
   text-align: right;
 }
 
+/* 中间地图区域 */
+.map-section {
+  flex: 1;
+  position: relative;
+  min-width: 0;
+}
+
+.map-container {
+  width: 100%;
+  height: 100%;
+}
+
+/* 右侧边栏 - 景点列表 */
+.right-sidebar {
+  width: 400px;
+  background: white;
+  display: flex;
+  flex-direction: column;
+  box-shadow: -2px 0 10px rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+  z-index: 10;
+}
+
+.list-header {
+  padding: 16px 20px;
+  border-bottom: 1px solid #eee;
+}
+
+.tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.tab-btn {
+  flex: 1;
+  padding: 10px 16px;
+  border: none;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.3s;
+  background: #f5f5f5;
+  color: #666;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.tab-btn:hover {
+  background: #e8e8e8;
+}
+
+.tab-btn.active {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+}
+
+.tab-count {
+  font-size: 11px;
+  padding: 2px 8px;
+  background: rgba(255,255,255,0.3);
+  border-radius: 10px;
+}
+
+.district-filter {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.filter-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: #e8f4fe;
+  color: #667eea;
+  border-radius: 16px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.clear-filter {
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(102, 126, 234, 0.2);
+  color: #667eea;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.clear-filter:hover {
+  background: rgba(102, 126, 234, 0.3);
+}
+
 .attraction-list {
   flex: 1;
   padding: 16px 20px;
@@ -556,68 +804,192 @@ watch(selectedDistrict, () => {
 
 .loading {
   text-align: center;
-  padding: 20px;
+  padding: 40px;
   color: #999;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 60px 20px;
+  color: #999;
+}
+
+.empty-icon {
+  font-size: 48px;
+  display: block;
+  margin-bottom: 16px;
+}
+
+.empty-state p {
+  font-size: 14px;
 }
 
 .attraction-item {
   display: flex;
-  align-items: center;
-  padding: 12px;
-  margin-bottom: 8px;
+  align-items: flex-start;
+  padding: 14px;
+  margin-bottom: 10px;
   background: #f8f9fa;
-  border-radius: 8px;
+  border-radius: 10px;
   transition: all 0.2s;
+  border-left: 3px solid transparent;
 }
 
 .attraction-item:hover {
   background: #f0f0f0;
+  transform: translateX(2px);
 }
 
 .attraction-item.checked {
   background: #e8f5e9;
-  border-left: 3px solid #4CAF50;
+  border-left-color: #4CAF50;
 }
 
 .attraction-icon {
-  font-size: 24px;
+  font-size: 28px;
   margin-right: 12px;
+  flex-shrink: 0;
 }
 
 .attraction-info {
   flex: 1;
+  min-width: 0;
 }
 
 .attraction-info h3 {
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 15px;
+  font-weight: 600;
   color: #333;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
 
-.attraction-info p {
+.attraction-meta {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.category-tag,
+.district-tag {
+  font-size: 11px;
+  padding: 3px 10px;
+  border-radius: 12px;
+  font-weight: 500;
+}
+
+.category-tag {
+  background: #e8f4fe;
+  color: #667eea;
+}
+
+.district-tag {
+  background: #f0f0f0;
+  color: #666;
+}
+
+.attraction-address {
   font-size: 12px;
   color: #999;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .checkin-btn {
-  padding: 6px 16px;
+  padding: 8px 16px;
   border: none;
   border-radius: 20px;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
   transition: all 0.3s;
-  background: #4CAF50;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   color: white;
+  flex-shrink: 0;
+  margin-left: 8px;
 }
 
 .checkin-btn:hover {
   transform: scale(1.05);
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
 }
 
 .checkin-btn.checked {
+  background: #e0e0e0;
+  color: #666;
+}
+
+.checkin-btn.checked:hover {
   background: #ff5252;
+  color: white;
+  box-shadow: 0 4px 12px rgba(255, 82, 82, 0.4);
+}
+
+/* 分页样式 */
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 12px 20px;
+  border-top: 1px solid #eee;
+}
+
+.page-btn {
+  padding: 8px 16px;
+  border: none;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.3s;
+  background: #f5f5f5;
+  color: #666;
+}
+
+.page-btn:hover:not(:disabled) {
+  background: #e8e8e8;
+}
+
+.page-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.page-numbers {
+  display: flex;
+  gap: 6px;
+}
+
+.page-number {
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.3s;
+  background: #f5f5f5;
+  color: #666;
+}
+
+.page-number:hover {
+  background: #e8e8e8;
+}
+
+.page-number.active {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+}
+
+.list-footer {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 20px;
+  background: #f8f9fa;
+  font-size: 12px;
+  color: #999;
 }
 
 /* 自定义标记点样式 */
@@ -653,14 +1025,31 @@ watch(selectedDistrict, () => {
   50% { transform: scale(1.2); }
 }
 
-@media (max-width: 768px) {
+/* 响应式布局 */
+@media (max-width: 1200px) {
+  .left-sidebar {
+    width: 280px;
+  }
+  .right-sidebar {
+    width: 350px;
+  }
+}
+
+@media (max-width: 992px) {
   .app-container {
     flex-direction: column;
   }
   
-  .sidebar {
+  .left-sidebar,
+  .right-sidebar {
     width: 100%;
-    height: 50%;
+    height: auto;
+    max-height: 40vh;
+  }
+  
+  .map-section {
+    height: 50vh;
+    order: -1;
   }
 }
 </style>
